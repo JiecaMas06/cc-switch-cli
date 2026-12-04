@@ -296,6 +296,14 @@ impl ProviderAddFormState {
 
         self.update_provider_meta(&mut provider_obj);
 
+        // An Antigravity card switched to the API-key mode is no longer a login card.
+        if matches!(self.app_type, AppType::Agy)
+            && self.gemini_auth_type == GeminiAuthType::ApiKey
+            && provider_obj.get("category").and_then(Value::as_str) == Some("official")
+        {
+            provider_obj.remove("category");
+        }
+
         let settings_value = provider_obj
             .entry("settingsConfig".to_string())
             .or_insert_with(|| json!({}));
@@ -479,6 +487,62 @@ impl ProviderAddFormState {
                             &self.gemini_base_url.value,
                         );
                         set_or_remove_trimmed(env_obj, "GEMINI_MODEL", &self.gemini_model.value);
+                    }
+                }
+            }
+            AppType::Agy => {
+                settings_obj
+                    .entry("config".to_string())
+                    .or_insert_with(|| json!({}));
+                let mut env_obj = settings_obj
+                    .get("env")
+                    .and_then(Value::as_object)
+                    .cloned()
+                    .unwrap_or_default();
+                match self.gemini_auth_type {
+                    GeminiAuthType::OAuth => {
+                        env_obj.remove("GEMINI_API_KEY");
+                        env_obj.remove("GOOGLE_GEMINI_BASE_URL");
+                        settings_obj.insert("env".to_string(), Value::Object(env_obj));
+                        settings_obj.remove("gateway");
+                    }
+                    GeminiAuthType::ApiKey => {
+                        set_or_remove_trimmed(
+                            &mut env_obj,
+                            "GEMINI_API_KEY",
+                            &self.gemini_api_key.value,
+                        );
+                        set_or_remove_trimmed(
+                            &mut env_obj,
+                            "GOOGLE_GEMINI_BASE_URL",
+                            &self.gemini_base_url.value,
+                        );
+                        settings_obj.insert("env".to_string(), Value::Object(env_obj));
+                        let models = crate::agy_config::split_model_list(&self.gemini_model.value);
+                        let mut gateway = settings_obj
+                            .get("gateway")
+                            .and_then(Value::as_object)
+                            .cloned()
+                            .unwrap_or_default();
+                        if models.is_empty() {
+                            gateway.remove("models");
+                            gateway.remove("defaultModel");
+                            gateway.remove("modelOptions");
+                        } else {
+                            let default = gateway
+                                .get("defaultModel")
+                                .and_then(Value::as_str)
+                                .filter(|current| models.iter().any(|m| m == current))
+                                .map(str::to_string)
+                                .unwrap_or_else(|| models[0].clone());
+                            gateway.insert("models".to_string(), json!(models));
+                            gateway.insert("defaultModel".to_string(), json!(default));
+                        }
+                        if gateway.is_empty() {
+                            settings_obj.remove("gateway");
+                        } else {
+                            settings_obj.insert("gateway".to_string(), Value::Object(gateway));
+                        }
                     }
                 }
             }
@@ -1424,8 +1488,12 @@ pub(crate) fn strip_common_config_from_settings(
             )
             .map_err(|e| e.to_string())?;
         }
-        AppType::Claude | AppType::OpenCode | AppType::Hermes | AppType::OpenClaw | AppType::Pi => {
-        }
+        AppType::Claude
+        | AppType::OpenCode
+        | AppType::Hermes
+        | AppType::OpenClaw
+        | AppType::Pi
+        | AppType::Agy => {}
         AppType::Codex => {
             *settings_value = ProviderService::remove_common_config_from_settings_for_preview(
                 app_type,

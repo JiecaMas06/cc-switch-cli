@@ -246,7 +246,8 @@ fn common_json_preview_value(app_type: &AppType, common_snippet: &str) -> Option
         | AppType::OpenCode
         | AppType::Hermes
         | AppType::OpenClaw
-        | AppType::Pi => None,
+        | AppType::Pi
+        | AppType::Agy => None,
     }
     .filter(Value::is_object)
 }

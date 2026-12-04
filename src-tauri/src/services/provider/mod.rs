@@ -3,6 +3,7 @@ use crate::config::write_json_file;
 mod key_field_live;
 use std::collections::HashSet;
 
+mod agy;
 mod claude;
 pub(crate) mod claude_editor;
 mod claude_editor_service;
@@ -179,6 +180,15 @@ fn live_projection_ownership(
     state: &AppState,
     app_type: &AppType,
 ) -> Result<LiveProjectionOwnership, AppError> {
+    if matches!(app_type, AppType::Agy) {
+        // The CLI never routes Antigravity through its proxy. A desktop-synced
+        // `agy` proxy row or live backup must not divert direct switches.
+        return Ok(LiveProjectionOwnership {
+            takeover_active: false,
+            live_taken_over: false,
+            refresh_stale_backup: false,
+        });
+    }
     let has_live_backup =
         match futures::executor::block_on(state.db.get_live_backup(app_type.as_str())) {
             Ok(backup) => backup.is_some(),
@@ -282,7 +292,9 @@ fn sync_provider_to_live_respecting_takeover(
             PreparedLiveWrite::Codex { plan, config } => {
                 codex_live::apply(plan, config.model_catalog.as_ref(), Some((&state.db, None)))?;
             }
-            PreparedLiveWrite::Claude { .. } | PreparedLiveWrite::Gemini { .. } => {
+            PreparedLiveWrite::Claude { .. }
+            | PreparedLiveWrite::Gemini { .. }
+            | PreparedLiveWrite::Agy { .. } => {
                 key_field_live::apply(&prepared, Some((&state.db, None)))?;
             }
             _ => ProviderService::apply_prepared_live_snapshot(&prepared)?,
@@ -319,6 +331,7 @@ impl PreparedPostCommitAction {
                 PreparedLiveWrite::Codex { .. }
                     | PreparedLiveWrite::Claude { .. }
                     | PreparedLiveWrite::Gemini { .. }
+                    | PreparedLiveWrite::Agy { .. }
             ),
             PreparedPostCommitEffect::ProxyLiveBackup { .. } => {
                 matches!(self.action.app_type, AppType::Claude | AppType::Gemini)
@@ -367,6 +380,9 @@ enum PreparedLiveWrite {
     },
     OpenClaw {
         models: Value,
+    },
+    Agy {
+        patch: crate::live::patch::json::JsonPatch,
     },
 }
 
@@ -876,13 +892,19 @@ impl ProviderService {
                         PreparedLiveWrite::Codex { .. }
                             | PreparedLiveWrite::Claude { .. }
                             | PreparedLiveWrite::Gemini { .. }
+                            | PreparedLiveWrite::Agy { .. }
                     )
                 )
             }) =>
             {
                 state.save_config_snapshot_preserving_current_providers(
                     &candidate,
-                    &[AppType::Claude, AppType::Codex, AppType::Gemini],
+                    &[
+                        AppType::Claude,
+                        AppType::Codex,
+                        AppType::Gemini,
+                        AppType::Agy,
+                    ],
                 )
             }
             None => state.save_config_snapshot(&candidate),
@@ -1121,6 +1143,7 @@ impl ProviderService {
                 PreparedLiveWrite::Codex { .. }
                     | PreparedLiveWrite::Claude { .. }
                     | PreparedLiveWrite::Gemini { .. }
+                    | PreparedLiveWrite::Agy { .. }
             )
         ) {
             action.refresh_snapshot = false;
@@ -1199,7 +1222,9 @@ impl ProviderService {
                     )?;
                 } else if matches!(
                     live,
-                    PreparedLiveWrite::Claude { .. } | PreparedLiveWrite::Gemini { .. }
+                    PreparedLiveWrite::Claude { .. }
+                        | PreparedLiveWrite::Gemini { .. }
+                        | PreparedLiveWrite::Agy { .. }
                 ) {
                     let pointer = (state
                         .db
@@ -1669,7 +1694,7 @@ impl ProviderService {
                 }
                 state.save()?;
             }
-            AppType::Pi => {}
+            AppType::Pi | AppType::Agy => {}
         }
         Ok(())
     }
@@ -1725,7 +1750,11 @@ impl ProviderService {
                 strict_current_provider_id,
                 old_snippet,
             ),
-            AppType::OpenCode | AppType::Hermes | AppType::OpenClaw | AppType::Pi => Ok(()),
+            AppType::OpenCode
+            | AppType::Hermes
+            | AppType::OpenClaw
+            | AppType::Pi
+            | AppType::Agy => Ok(()),
         };
 
         match result {
@@ -1871,7 +1900,11 @@ impl ProviderService {
             }
             AppType::Gemini => live_settings.get("env") != provider_settings.get("env"),
             AppType::Claude => live_settings != provider_settings,
-            AppType::OpenCode | AppType::Hermes | AppType::OpenClaw | AppType::Pi => false,
+            AppType::OpenCode
+            | AppType::Hermes
+            | AppType::OpenClaw
+            | AppType::Pi
+            | AppType::Agy => false,
         }
     }
 
@@ -2029,7 +2062,7 @@ impl ProviderService {
             AppType::OpenCode => Self::extract_opencode_common_config(settings_config),
             AppType::Hermes => Self::extract_opencode_common_config(settings_config),
             AppType::OpenClaw => Self::extract_openclaw_common_config(settings_config),
-            AppType::Pi => Ok(String::new()),
+            AppType::Pi | AppType::Agy => Ok(String::new()),
         }
     }
 
@@ -2210,6 +2243,11 @@ impl ProviderService {
         app_type: AppType,
         snippet: Option<String>,
     ) -> Result<(), AppError> {
+        if matches!(app_type, AppType::Agy) {
+            return Err(AppError::InvalidInput(
+                "Antigravity does not support common config snippets".to_string(),
+            ));
+        }
         if matches!(app_type, AppType::Claude) {
             return Err(AppError::Message(crate::t!(
                 "Claude settings are edited in the provider configuration editor; common snippets are retained only for older clients.",
@@ -2689,6 +2727,7 @@ impl ProviderService {
             return Ok(false);
         }
 
+        let mut agy_import_category: Option<&'static str> = None;
         let settings_config = match app_type {
             AppType::Codex => crate::codex_config::read_codex_live_settings_with_model_catalog()?,
             AppType::Claude => {
@@ -2741,16 +2780,27 @@ impl ProviderService {
             AppType::Hermes => unreachable!("additive mode apps are handled earlier"),
             AppType::OpenClaw => unreachable!("additive mode apps are handled earlier"),
             AppType::Pi => unreachable!("Pi uses native provider import"),
+            AppType::Agy => {
+                let (settings, category) = Self::read_agy_import_settings()?;
+                agy_import_category = Some(category);
+                settings
+            }
         };
 
         let mut provider = Provider::with_id(
             "default".to_string(),
-            "default".to_string(),
+            if agy_import_category == Some("official") {
+                "Google Official".to_string()
+            } else {
+                "default".to_string()
+            },
             settings_config,
             None,
         );
         provider.category = Some(
-            if matches!(app_type, AppType::Codex) {
+            if let Some(category) = agy_import_category {
+                category
+            } else if matches!(app_type, AppType::Codex) {
                 let config_text = provider
                     .settings_config
                     .get("config")
@@ -2883,6 +2933,7 @@ impl ProviderService {
             AppType::Pi => Err(AppError::InvalidInput(
                 "Pi providers are read from models.json".to_string(),
             )),
+            AppType::Agy => Self::read_agy_live_settings(),
         }
     }
 
@@ -3208,6 +3259,16 @@ impl ProviderService {
 
             if app_type.is_additive_mode() {
                 Self::write_live_snapshot(app_type, provider, snippet.as_deref(), true)?;
+            } else if matches!(app_type, AppType::Agy) {
+                // A malformed synced Antigravity row must not abort the other apps' sync.
+                if let Err(e) = sync_provider_to_live_respecting_takeover(
+                    state,
+                    app_type.clone(),
+                    provider,
+                    snippet.as_deref(),
+                ) {
+                    log::warn!("sync_current_to_live: Antigravity 同步失败，已跳过: {e}");
+                }
             } else {
                 sync_provider_to_live_respecting_takeover(
                     state,
@@ -3298,6 +3359,7 @@ impl ProviderService {
             AppType::Hermes => unreachable!("additive mode handled above"),
             AppType::OpenClaw => unreachable!("additive mode handled above"),
             AppType::Pi => unreachable!("Pi switch is handled by the native provider service"),
+            AppType::Agy => Self::prepare_switch_agy(config, provider_id)?,
         };
 
         Ok(PostCommitAction {
@@ -3327,7 +3389,8 @@ impl ProviderService {
         if matches!(app_type, AppType::Pi) {
             return pi::enable(state, provider_id).map(|_| ());
         }
-        if !app_type.is_additive_mode() {
+        // Antigravity is never routed through the CLI proxy: always switch directly.
+        if !app_type.is_additive_mode() && !matches!(app_type, AppType::Agy) {
             let providers = state.db.get_all_providers(app_type.as_str())?;
             providers.get(provider_id).ok_or_else(|| {
                 AppError::localized(
@@ -3528,6 +3591,7 @@ impl ProviderService {
                 Ok(PreparedLiveWrite::OpenClaw { models })
             }
             AppType::Pi => Ok(PreparedLiveWrite::Noop),
+            AppType::Agy => Self::prepare_agy_live_write(provider, previous_provider, false),
         }
     }
 
@@ -3537,6 +3601,7 @@ impl ProviderService {
             PreparedLiveWrite::Claude { .. } => Self::apply_claude_live_write(prepared),
             PreparedLiveWrite::Codex { .. } => Self::apply_codex_live_write(prepared),
             PreparedLiveWrite::Gemini { .. } => Self::apply_gemini_live_write(prepared),
+            PreparedLiveWrite::Agy { .. } => key_field_live::apply(prepared, None),
             PreparedLiveWrite::OpenCode { config } => {
                 crate::opencode_config::write_prepared_config(config)
             }
@@ -3767,6 +3832,9 @@ impl ProviderService {
             AppType::Pi => Err(AppError::Config(
                 "Pi does not support proxy takeover backups".into(),
             )),
+            AppType::Agy => Err(AppError::Config(
+                "Antigravity does not support proxy takeover backups".into(),
+            )),
         }
     }
 
@@ -3864,6 +3932,7 @@ impl ProviderService {
             AppType::Pi => {
                 crate::pi_config::validate_provider_node(&provider.id, &provider.settings_config)?
             }
+            AppType::Agy => Self::validate_agy_provider(provider)?,
         }
 
         // 🔧 验证并清理 UsageScript 配置（所有应用类型通用）
@@ -4086,6 +4155,9 @@ impl ProviderService {
                 let _ = provider_snapshot;
             }
             AppType::Pi => unreachable!("Pi deletion is handled by the native provider service"),
+            AppType::Agy => {
+                // Antigravity 只有一个 config.json，没有按供应商的文件要删。
+            }
         }
 
         {

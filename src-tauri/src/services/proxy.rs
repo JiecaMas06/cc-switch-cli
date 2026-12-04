@@ -1594,7 +1594,11 @@ impl ProxyService {
                         provider_snapshot,
                     )?;
                 }
-                AppType::OpenCode | AppType::Hermes | AppType::OpenClaw | AppType::Pi => {}
+                AppType::OpenCode
+                | AppType::Hermes
+                | AppType::OpenClaw
+                | AppType::Pi
+                | AppType::Agy => {}
             }
             if cached != original {
                 self.save_failover_live_snapshot(app_type, &provider.id, &cached)
@@ -2424,9 +2428,11 @@ impl ProxyService {
                     .unwrap_or_else(|| json!({}));
                 Ok(merged)
             }
-            AppType::OpenCode | AppType::Hermes | AppType::OpenClaw | AppType::Pi => {
-                Ok(backup_snapshot)
-            }
+            AppType::OpenCode
+            | AppType::Hermes
+            | AppType::OpenClaw
+            | AppType::Pi
+            | AppType::Agy => Ok(backup_snapshot),
         }
     }
 

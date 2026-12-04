@@ -106,6 +106,7 @@ impl McpService {
         app: AppType,
         enabled: bool,
     ) -> Result<(), AppError> {
+        Self::ensure_mcp_managed(&app)?;
         let server = {
             let mut cfg = state.config.write()?;
 
@@ -136,6 +137,15 @@ impl McpService {
     }
 
     /// Replace the full supported-app matrix for one MCP server.
+    fn ensure_mcp_managed(app: &AppType) -> Result<(), AppError> {
+        if matches!(app, AppType::Agy) {
+            return Err(AppError::InvalidInput(
+                "Antigravity does not support MCP management".to_string(),
+            ));
+        }
+        Ok(())
+    }
+
     pub fn set_apps(state: &AppState, server_id: &str, apps: McpApps) -> Result<bool, AppError> {
         let (server, changes) = {
             let mut cfg = state.config.write()?;
@@ -217,7 +227,7 @@ impl McpService {
                 mcp::sync_single_server_to_hermes(cfg, &server.id, &server.server)?;
             }
             AppType::OpenClaw => {}
-            AppType::Pi => {}
+            AppType::Pi | AppType::Agy => {}
         }
         Ok(())
     }
@@ -243,7 +253,7 @@ impl McpService {
             AppType::OpenCode => mcp::remove_server_from_opencode(id)?,
             AppType::Hermes => mcp::remove_server_from_hermes(id)?,
             AppType::OpenClaw => {}
-            AppType::Pi => {}
+            AppType::Pi | AppType::Agy => {}
         }
         Ok(())
     }

@@ -30,6 +30,13 @@ pub(super) fn apply(
                 },
             ],
         ),
+        PreparedLiveWrite::Agy { patch } => (
+            "agy",
+            vec![operation::FileChange {
+                file: LiveFile::private(crate::agy_config::gateway_config_path()),
+                patch: patch as &dyn crate::live::patch::LivePatch,
+            }],
+        ),
         _ => return Ok(()),
     };
     if let Some((db, pointer)) = db_target {

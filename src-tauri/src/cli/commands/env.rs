@@ -96,6 +96,7 @@ fn run_app_doctor(app_type: &AppType) -> Result<(), AppError> {
         AppType::Claude => check_claude_doctor(),
         AppType::Codex => check_codex_doctor(),
         AppType::Gemini => check_gemini_doctor(),
+        AppType::Agy => check_agy_doctor(),
         AppType::OpenCode | AppType::Hermes | AppType::OpenClaw | AppType::Pi => {
             println!(
                 "{}",
@@ -181,6 +182,50 @@ fn check_gemini_doctor() -> Result<(), AppError> {
         None => rows.push(warn_row(
             "Current provider",
             "no current Gemini provider selected".to_string(),
+        )),
+    }
+
+    print_doctor_rows(rows);
+    Ok(())
+}
+
+fn check_agy_doctor() -> Result<(), AppError> {
+    let db = Database::open_readonly_current_schema()?;
+    let current = crate::settings::get_effective_current_provider(&db, &AppType::Agy)?;
+    let config_path = crate::agy_config::gateway_config_path();
+
+    let mut rows = vec![
+        check_file_exists("Antigravity CLI dir", &crate::agy_config::agy_dir()),
+        check_file_exists("Antigravity config.json", &config_path),
+    ];
+
+    match crate::agy_config::read_live_settings() {
+        Ok(Some(settings)) => {
+            let url = settings
+                .pointer("/env/GOOGLE_GEMINI_BASE_URL")
+                .and_then(Value::as_str)
+                .unwrap_or(crate::live::project::agy::GOOGLE_GEMINI_API_URL);
+            rows.push(ok_row("Gateway", format!("enabled -> {url}")));
+        }
+        Ok(None) => rows.push(ok_row("Gateway", "disabled (Google login)".to_string())),
+        Err(err) => rows.push(warn_row("Gateway", format!("unreadable: {err}"))),
+    }
+
+    if let Some(path) = crate::agy_config::admin_gateway_override() {
+        rows.push(warn_row(
+            "Admin settings",
+            format!(
+                "{} enables a gateway and overrides CC Switch's user-level config",
+                path.display()
+            ),
+        ));
+    }
+
+    match current {
+        Some(provider_id) => rows.push(ok_row("Current provider", provider_id)),
+        None => rows.push(warn_row(
+            "Current provider",
+            "no current Antigravity provider selected".to_string(),
         )),
     }
 

@@ -498,9 +498,12 @@ fn prompt_and_apply_provider_api_format(
     match app_type {
         AppType::Claude => prompt_and_apply_claude_api_format(app_type, provider),
         AppType::Codex => prompt_and_apply_codex_api_format(app_type, provider),
-        AppType::Gemini | AppType::OpenCode | AppType::Hermes | AppType::OpenClaw | AppType::Pi => {
-            Ok(())
-        }
+        AppType::Gemini
+        | AppType::OpenCode
+        | AppType::Hermes
+        | AppType::OpenClaw
+        | AppType::Pi
+        | AppType::Agy => Ok(()),
     }
 }
 
@@ -1454,6 +1457,35 @@ fn build_add_settings_config(
             }
             Ok(settings)
         }
+        AppType::Agy => match non_empty(args.api_key.clone()) {
+            Some(api_key) => {
+                let protocol = non_empty(args.api_format.clone());
+                if let Some(protocol) = protocol.as_deref() {
+                    if !matches!(protocol, "genai" | "openai") {
+                        return Err(add_invalid_api_format_error(protocol, "genai|openai"));
+                    }
+                }
+                let base_url = non_empty(args.base_url.clone())
+                    .or_else(|| gemini_current_env(current, &["GOOGLE_GEMINI_BASE_URL"]));
+                let models = non_empty(args.model.clone())
+                    .map(|raw| crate::agy_config::split_model_list(&raw))
+                    .unwrap_or_default();
+                Ok(crate::agy_config::build_gateway_settings(
+                    current,
+                    &api_key,
+                    base_url.as_deref(),
+                    &models,
+                    protocol.as_deref(),
+                ))
+            }
+            None if args.base_url.is_some()
+                || args.model.is_some()
+                || args.api_format.is_some() =>
+            {
+                Err(add_missing_field_error("--api-key"))
+            }
+            None => Ok(crate::agy_config::build_login_settings(current)),
+        },
         AppType::OpenCode | AppType::Hermes | AppType::OpenClaw => {
             let current = current.ok_or_else(|| add_additive_requires_config_error(app_type))?;
             let api_key = non_empty(args.api_key.clone());
@@ -1541,8 +1573,13 @@ fn apply_add_provider_api_format(
             };
             apply_codex_api_format(provider, format);
         }
-        AppType::Gemini | AppType::OpenCode | AppType::Hermes | AppType::OpenClaw | AppType::Pi => {
-        }
+        // Antigravity consumes `--api-format` as the gateway wire protocol in field mode.
+        AppType::Gemini
+        | AppType::OpenCode
+        | AppType::Hermes
+        | AppType::OpenClaw
+        | AppType::Pi
+        | AppType::Agy => {}
     }
     Ok(())
 }
@@ -1812,9 +1849,13 @@ fn edit_provider(app_type: AppType, id: &str) -> Result<(), AppError> {
     let mut updated = Provider {
         id: id.to_string(),
         name: name.trim().to_string(),
+        category: if matches!(app_type, AppType::Agy) {
+            crate::agy_config::reconcile_category(&settings_config, original.category.clone())
+        } else {
+            original.category.clone()
+        },
         settings_config,
         website_url,
-        category: original.category.clone(),
         created_at: original.created_at,
         sort_index: optional.sort_index,
         notes: optional.notes,
@@ -2059,9 +2100,13 @@ fn duplicate_provider_interactive(app_type: AppType, id: &str) -> Result<(), App
     let mut copied = Provider {
         id: draft.id.clone(),
         name: name.trim().to_string(),
+        category: if matches!(app_type, AppType::Agy) {
+            crate::agy_config::reconcile_category(&settings_config, source.category.clone())
+        } else {
+            source.category.clone()
+        },
         settings_config,
         website_url,
-        category: source.category.clone(),
         created_at: None,
         sort_index: optional.sort_index,
         notes: optional.notes,

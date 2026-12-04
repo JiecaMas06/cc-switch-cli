@@ -165,8 +165,9 @@ cc-switch --app gemini prompts list     # List Gemini prompts
 cc-switch --app hermes provider list    # Manage Hermes providers
 cc-switch --app openclaw provider list  # Manage OpenClaw providers
 cc-switch --app pi provider list        # Manage Pi providers
+cc-switch --app agy provider list       # Manage Antigravity CLI providers
 
-# Supported apps: `claude` (default), `codex`, `gemini`, `opencode`, `hermes`, `openclaw`, `pi`
+# Supported apps: `claude` (default), `codex`, `gemini`, `opencode`, `hermes`, `openclaw`, `pi`, `agy`
 ```
 
 Use `cc-switch start` when you want different providers in multiple terminals. It only affects the Claude or Codex session launched by that command; `provider switch` and `use` still change the global provider. On macOS/Linux, you can also select a provider on the TUI Providers page and press `o` for the same behavior.
@@ -320,6 +321,8 @@ Manage API configurations for **Claude Code**, **Codex**, **Gemini**, **OpenCode
 
 Pi provider management follows Pi's native additive model: membership comes from `models.json.providers`. CC-Switch does not modify Pi login credentials or its global default provider/model.
 The Pi TUI keeps the same table/form/shortcut conventions as the other apps and exposes Presets, System Prompts, and Prompt Templates as separate pages.
+
+Antigravity (`--app agy`, alias `antigravity`) provider management follows upstream CC Switch: switching writes only the Enterprise Gateway keys (`gateway`, `models`, `caCertPath`) of `~/.gemini/config/config.json` and keeps every other key; a Google-login card removes the gateway. Third-party cards are added with `provider add --api-key <key> [--base-url <url>] [--model a,b] [--api-format genai|openai]`; `--template google-oauth` adds a login card. CC-Switch never writes the root-owned `/etc/antigravity/admin_settings.json` (`env check --app agy` warns when it overrides the user config) and never launches `agy`. MCP, skills, prompts and proxy routing are not managed for Antigravity.
 
 **Features:** One-click switching, standalone Claude settings export, multi-endpoint support, API key management, remote model discovery, and per-app diagnostics such as speed testing or stream health checks where supported.
 

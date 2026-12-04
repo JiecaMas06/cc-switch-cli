@@ -35,6 +35,9 @@ pub(super) enum LiveSnapshot {
     OpenClaw {
         config_source: Option<String>,
     },
+    Agy {
+        config: Option<Vec<u8>>,
+    },
 }
 
 impl LiveSnapshot {
@@ -126,6 +129,14 @@ impl LiveSnapshot {
                     delete_file(&path)?;
                 }
             }
+            LiveSnapshot::Agy { config } => {
+                let path = crate::agy_config::gateway_config_path();
+                if let Some(bytes) = config {
+                    crate::config::atomic_write_private(&path, bytes)?;
+                } else if path.exists() {
+                    delete_file(&path)?;
+                }
+            }
         }
         Ok(())
     }
@@ -204,6 +215,9 @@ pub(super) fn capture_live_snapshot(app_type: &AppType) -> Result<LiveSnapshot, 
         AppType::Pi => Err(AppError::Config(
             "Pi providers use the Pi provider service".to_string(),
         )),
+        AppType::Agy => Ok(LiveSnapshot::Agy {
+            config: crate::live::engine::read_current(&crate::agy_config::gateway_config_path())?,
+        }),
     }
 }
 

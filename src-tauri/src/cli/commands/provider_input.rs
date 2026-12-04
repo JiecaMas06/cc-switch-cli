@@ -152,7 +152,9 @@ pub fn common_snippet_has_effective_config(
             .ok()
             .and_then(|value| value.as_object().cloned())
             .is_some_and(|obj| !obj.is_empty()),
-        AppType::OpenCode | AppType::Hermes | AppType::OpenClaw | AppType::Pi => false,
+        AppType::OpenCode | AppType::Hermes | AppType::OpenClaw | AppType::Pi | AppType::Agy => {
+            false
+        }
     }
 }
 
@@ -215,6 +217,16 @@ pub fn provider_add_template_choices(app_type: &AppType) -> Vec<ProviderAddTempl
             ProviderAddTemplateChoice {
                 template: ProviderAddTemplate::GoogleOauth,
                 label: "Google OAuth",
+            },
+        ],
+        AppType::Agy => vec![
+            ProviderAddTemplateChoice {
+                template: ProviderAddTemplate::Custom,
+                label: "Custom",
+            },
+            ProviderAddTemplateChoice {
+                template: ProviderAddTemplate::GoogleOauth,
+                label: "Google Login",
             },
         ],
         AppType::OpenCode | AppType::Hermes | AppType::OpenClaw | AppType::Pi => {
@@ -686,7 +698,7 @@ fn build_sponsor_template_settings_config(
                 })
             }
         }
-        AppType::Pi => Err(unsupported_template_error(ProviderAddTemplate::Custom)),
+        AppType::Pi | AppType::Agy => Err(unsupported_template_error(ProviderAddTemplate::Custom)),
     }
 }
 
@@ -758,10 +770,12 @@ pub fn apply_additive_template_field_overrides(
             }
             Ok(updated)
         }
-        AppType::Claude | AppType::Codex | AppType::Gemini => Err(AppError::InvalidInput(format!(
-            "{} does not use additive provider settings",
-            app_type.as_str()
-        ))),
+        AppType::Claude | AppType::Codex | AppType::Gemini | AppType::Agy => {
+            Err(AppError::InvalidInput(format!(
+                "{} does not use additive provider settings",
+                app_type.as_str()
+            )))
+        }
     }
 }
 
@@ -3960,6 +3974,7 @@ pub fn prompt_settings_config(
             }
         }
         AppType::Gemini => prompt_gemini_config(current).map(SettingsConfigPromptResult::new),
+        AppType::Agy => prompt_agy_config(current).map(SettingsConfigPromptResult::new),
         AppType::OpenCode => prompt_opencode_config(current).map(SettingsConfigPromptResult::new),
         AppType::Hermes => prompt_hermes_config(current).map(SettingsConfigPromptResult::new),
         AppType::OpenClaw => prompt_openclaw_config(current).map(SettingsConfigPromptResult::new),
@@ -4457,6 +4472,125 @@ fn prompt_gemini_config(current: Option<&Value>) -> Result<Value, AppError> {
     }
 }
 
+fn agy_text(zh: &'static str, en: &'static str) -> &'static str {
+    if crate::cli::i18n::is_chinese() {
+        zh
+    } else {
+        en
+    }
+}
+
+/// Antigravity：Google 登录，或第三方 Enterprise Gateway（Key + 地址 + 协议 + 模型）。
+fn prompt_agy_config(current: Option<&Value>) -> Result<Value, AppError> {
+    println!(
+        "\n{}",
+        agy_text(
+            "=== Antigravity 配置 ===",
+            "=== Antigravity Configuration ==="
+        )
+        .bright_cyan()
+        .bold()
+    );
+    let env_text = |key: &str| {
+        current
+            .and_then(|v| v.get("env"))
+            .and_then(|e| e.get(key))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    };
+    let current_key = env_text("GEMINI_API_KEY");
+
+    let login = agy_text("Google 登录（官方）", "Google login (official)");
+    let gateway = agy_text("第三方网关（API Key）", "Third-party gateway (API key)");
+    let choice = Select::new(texts::auth_type_label(), vec![login, gateway])
+        .with_starting_cursor(if current.is_some() && current_key.is_none() {
+            0
+        } else {
+            1
+        })
+        .with_help_message(texts::select_auth_method_help())
+        .prompt()
+        .map_err(|e| AppError::Message(texts::input_failed_error(&e.to_string())))?;
+    if choice == login {
+        return Ok(crate::agy_config::build_login_settings(current));
+    }
+
+    let mut key_prompt =
+        Text::new(texts::gemini_api_key_label()).with_help_message(texts::generic_api_key_help());
+    if let Some(key) = current_key.as_deref() {
+        key_prompt = key_prompt.with_initial_value(key);
+    } else {
+        key_prompt = key_prompt.with_placeholder("sk-...");
+    }
+    let api_key = key_prompt
+        .prompt()
+        .map_err(|e| AppError::Message(texts::input_failed_error(&e.to_string())))?;
+
+    let current_url = env_text("GOOGLE_GEMINI_BASE_URL");
+    let mut url_prompt = Text::new(texts::gemini_base_url_label()).with_help_message(agy_text(
+        "网关地址，不带 /v1；留空则使用 Google Gemini API",
+        "Gateway URL without /v1; leave empty for the Google Gemini API",
+    ));
+    if let Some(url) = current_url.as_deref() {
+        url_prompt = url_prompt.with_initial_value(url);
+    } else {
+        url_prompt = url_prompt.with_placeholder("https://relay.example.com");
+    }
+    let base_url = url_prompt
+        .prompt()
+        .map_err(|e| AppError::Message(texts::input_failed_error(&e.to_string())))?;
+
+    let protocols = vec!["genai", "openai"];
+    let current_protocol = current
+        .map(crate::live::project::agy::row_wire_protocol)
+        .unwrap_or("genai");
+    let protocol = Select::new(agy_text("网关协议:", "Wire protocol:"), protocols.clone())
+        .with_starting_cursor(
+            protocols
+                .iter()
+                .position(|p| *p == current_protocol)
+                .unwrap_or(0),
+        )
+        .with_help_message(agy_text(
+            "genai = Gemini 原生协议（推荐）；openai = Chat Completions",
+            "genai = Gemini native (recommended); openai = Chat Completions",
+        ))
+        .prompt()
+        .map_err(|e| AppError::Message(texts::input_failed_error(&e.to_string())))?;
+
+    let current_models = current
+        .map(crate::live::project::agy::row_models)
+        .unwrap_or_default()
+        .join(", ");
+    let models = Text::new(&format!("{}:", texts::model_label()))
+        .with_initial_value(&current_models)
+        .with_help_message(agy_text(
+            "可选，逗号分隔，第一个为默认模型；留空则由 agy 向网关获取模型列表",
+            "Optional, comma-separated, first is the default; empty lets agy query the gateway",
+        ))
+        .prompt()
+        .map_err(|e| AppError::Message(texts::input_failed_error(&e.to_string())))?;
+    let models = crate::agy_config::split_model_list(&models);
+
+    let mut settings = crate::agy_config::build_gateway_settings(
+        current,
+        &api_key,
+        Some(&base_url),
+        &models,
+        Some(protocol),
+    );
+    if models.is_empty() {
+        if let Some(gateway) = settings.get_mut("gateway").and_then(Value::as_object_mut) {
+            gateway.shift_remove("models");
+            gateway.shift_remove("defaultModel");
+            gateway.shift_remove("modelOptions");
+        }
+    }
+    Ok(settings)
+}
+
 /// 收集可选字段
 pub fn prompt_optional_fields(current: Option<&Provider>) -> Result<OptionalFields, AppError> {
     println!("\n{}", texts::optional_fields_config().bright_cyan().bold());
@@ -4631,6 +4765,30 @@ pub fn display_provider_summary(provider: &Provider, app_type: &AppType) {
                     .and_then(|v| v.as_str())
                 {
                     println!("  {}: {}", texts::base_url_display_label(), base_url);
+                }
+            }
+        }
+        AppType::Agy => {
+            if crate::services::ProviderService::is_official_agy(provider) {
+                println!("  Auth: Google login");
+            } else {
+                if let Some(api_key) = provider.configured_api_key(app_type) {
+                    println!("  {}: {}", texts::api_key_display_label(), api_key);
+                }
+                let base_url = provider
+                    .settings_config
+                    .pointer("/env/GOOGLE_GEMINI_BASE_URL")
+                    .and_then(Value::as_str)
+                    .filter(|url| !url.trim().is_empty())
+                    .unwrap_or(crate::live::project::agy::GOOGLE_GEMINI_API_URL);
+                println!("  {}: {}", texts::base_url_display_label(), base_url);
+                println!(
+                    "  Wire protocol: {}",
+                    crate::live::project::agy::row_wire_protocol(&provider.settings_config)
+                );
+                let models = crate::live::project::agy::row_models(&provider.settings_config);
+                if !models.is_empty() {
+                    println!("  {}: {}", texts::model_label(), models.join(", "));
                 }
             }
         }

@@ -147,6 +147,11 @@ fn build_provider_from_request(
                 "Pi providers must be added from the Pi provider page".to_string(),
             ));
         }
+        AppType::Agy => {
+            return Err(AppError::InvalidInput(
+                "Antigravity providers must be added with `provider add --app agy`".to_string(),
+            ));
+        }
     };
 
     let meta = build_provider_meta(request)?;

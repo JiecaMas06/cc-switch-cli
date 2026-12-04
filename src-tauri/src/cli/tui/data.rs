@@ -409,6 +409,7 @@ impl ProxySnapshot {
             AppType::Hermes => None,
             AppType::OpenClaw => None,
             AppType::Pi => None,
+            AppType::Agy => None,
         }
     }
 
@@ -1722,6 +1723,11 @@ fn extract_api_url(settings_config: &Value, app_type: &AppType) -> Option<String
                     .or_else(|| env.get("GEMINI_BASE_URL"))
                     .or_else(|| env.get("BASE_URL"))
             })?
+            .as_str()
+            .map(|s| s.to_string()),
+        AppType::Agy => settings_config
+            .get("env")?
+            .get("GOOGLE_GEMINI_BASE_URL")?
             .as_str()
             .map(|s| s.to_string()),
         AppType::OpenCode => settings_config

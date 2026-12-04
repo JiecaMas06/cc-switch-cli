@@ -73,6 +73,20 @@ fn normalize_route_for_app(app_type: &AppType, route: &super::route::Route) -> s
             | super::route::Route::SettingsManagedAccounts => route.clone(),
             _ => super::route::Route::Main,
         },
+        AppType::Agy => match route {
+            super::route::Route::Main
+            | super::route::Route::Providers
+            | super::route::Route::Usage
+            | super::route::Route::UsageLogs
+            | super::route::Route::UsageLogDetail { .. }
+            | super::route::Route::Pricing
+            | super::route::Route::Sessions
+            | super::route::Route::Settings
+            | super::route::Route::SettingsProxy
+            | super::route::Route::SettingsOutboundProxy
+            | super::route::Route::SettingsManagedAccounts => route.clone(),
+            _ => super::route::Route::Main,
+        },
         AppType::Pi => match route {
             super::route::Route::Main
             | super::route::Route::Providers
@@ -1879,6 +1893,7 @@ mod tests {
             hermes: false,
             openclaw: true,
             pi: false,
+            agy: false,
         })
         .expect("save initial visible apps");
 
@@ -1890,6 +1905,7 @@ mod tests {
             hermes: false,
             openclaw: false,
             pi: false,
+            agy: false,
         };
         let mut app = App::new(Some(AppType::OpenClaw));
         app.route = Route::ConfigOpenClawTools;
@@ -1951,6 +1967,7 @@ mod tests {
             hermes: false,
             openclaw: true,
             pi: false,
+            agy: false,
         };
         crate::settings::set_visible_apps(initial_visible_apps.clone())
             .expect("save initial visible apps");
@@ -1974,6 +1991,7 @@ mod tests {
                     hermes: false,
                     openclaw: false,
                     pi: false,
+                    agy: false,
                 },
             },
         )
@@ -2003,6 +2021,7 @@ mod tests {
             hermes: false,
             openclaw: true,
             pi: false,
+            agy: false,
         })
         .expect("save initial visible apps");
         write_invalid_legacy_config(temp_home.path());
@@ -2015,6 +2034,7 @@ mod tests {
             hermes: false,
             openclaw: false,
             pi: false,
+            agy: false,
         };
         let mut app = App::new(Some(AppType::Claude));
         let mut data = UiData::default();
@@ -2053,6 +2073,7 @@ mod tests {
             hermes: false,
             openclaw: true,
             pi: false,
+            agy: false,
         };
         crate::settings::set_visible_apps(initial_visible_apps.clone())
             .expect("save initial visible apps");
@@ -2073,6 +2094,7 @@ mod tests {
                     hermes: false,
                     openclaw: false,
                     pi: false,
+                    agy: false,
                 },
             },
         )
@@ -2103,6 +2125,7 @@ mod tests {
             hermes: false,
             openclaw: false,
             pi: false,
+            agy: false,
         };
         settings.visible_apps_settings.mode = crate::settings::VisibleAppsMode::Auto;
         settings.visible_apps_settings.auto_prompt_decided = true;
@@ -2116,6 +2139,7 @@ mod tests {
             hermes: false,
             openclaw: false,
             pi: false,
+            agy: false,
         };
         let mut app = App::new(Some(AppType::Claude));
         let mut data = UiData::default();
@@ -2163,6 +2187,7 @@ mod tests {
             hermes: false,
             openclaw: true,
             pi: false,
+            agy: false,
         };
         let mut settings = crate::settings::get_settings();
         settings.visible_apps = initial_visible_apps.clone();
@@ -2190,6 +2215,7 @@ mod tests {
                     hermes: false,
                     openclaw: false,
                     pi: false,
+                    agy: false,
                 },
                 selected: 5,
             },

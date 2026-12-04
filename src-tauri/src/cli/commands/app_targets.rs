@@ -73,6 +73,13 @@ fn parse_app_target(value: &str, feature: &str) -> Result<AppType, AppError> {
         )));
     }
 
+    if matches!(app, AppType::Agy) {
+        return Err(AppError::InvalidInput(format!(
+            "{feature} does not support agy. Supported apps: {}",
+            supported_app_target_labels_for(feature)
+        )));
+    }
+
     if matches!(app, AppType::Pi) && feature.eq_ignore_ascii_case("MCP") {
         return Err(AppError::InvalidInput(format!(
             "{feature} does not support pi. Supported apps: {}",
@@ -114,6 +121,15 @@ mod tests {
             .expect("apps should parse");
 
         assert_eq!(apps, vec![AppType::Codex, AppType::Claude]);
+    }
+
+    #[test]
+    fn parse_app_targets_rejects_agy() {
+        for feature in ["MCP", "Skills"] {
+            let err = parse_app_targets(&["agy".to_string()], feature)
+                .expect_err("agy should be rejected");
+            assert!(err.to_string().contains("does not support agy"), "{err}");
+        }
     }
 
     #[test]

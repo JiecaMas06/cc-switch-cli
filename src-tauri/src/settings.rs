@@ -24,6 +24,8 @@ pub struct VisibleApps {
     pub openclaw: bool,
     #[serde(default = "default_visible_app_pi")]
     pub pi: bool,
+    #[serde(default = "default_visible_app_agy")]
+    pub agy: bool,
 }
 
 fn default_visible_app_claude() -> bool {
@@ -54,6 +56,10 @@ fn default_visible_app_pi() -> bool {
     true
 }
 
+fn default_visible_app_agy() -> bool {
+    false
+}
+
 pub fn default_visible_apps() -> VisibleApps {
     VisibleApps {
         claude: true,
@@ -63,6 +69,7 @@ pub fn default_visible_apps() -> VisibleApps {
         hermes: true,
         openclaw: true,
         pi: true,
+        agy: false,
     }
 }
 
@@ -130,6 +137,7 @@ impl VisibleApps {
             AppType::Hermes => self.hermes,
             AppType::OpenClaw => self.openclaw,
             AppType::Pi => self.pi,
+            AppType::Agy => self.agy,
         }
     }
 
@@ -142,6 +150,7 @@ impl VisibleApps {
             AppType::Hermes => self.hermes = enabled,
             AppType::OpenClaw => self.openclaw = enabled,
             AppType::Pi => self.pi = enabled,
+            AppType::Agy => self.agy = enabled,
         }
     }
 
@@ -162,7 +171,7 @@ impl VisibleApps {
     }
 }
 
-fn app_order() -> [AppType; 7] {
+fn app_order() -> [AppType; 8] {
     [
         AppType::Claude,
         AppType::Codex,
@@ -171,6 +180,7 @@ fn app_order() -> [AppType; 7] {
         AppType::Hermes,
         AppType::OpenClaw,
         AppType::Pi,
+        AppType::Agy,
     ]
 }
 
@@ -554,6 +564,8 @@ pub struct AppSettings {
     pub current_provider_hermes: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub current_provider_openclaw: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_provider_agy: Option<String>,
     #[serde(default = "default_visible_apps")]
     pub visible_apps: VisibleApps,
     #[serde(default = "migrated_visible_apps_settings")]
@@ -651,6 +663,7 @@ impl Default for AppSettings {
             current_provider_opencode: None,
             current_provider_hermes: None,
             current_provider_openclaw: None,
+            current_provider_agy: None,
             visible_apps: default_visible_apps(),
             visible_apps_settings: VisibleAppsSettings::default(),
             language: None,
@@ -1142,6 +1155,7 @@ pub fn get_current_provider(app_type: &AppType) -> Option<String> {
         AppType::Hermes => settings.current_provider_hermes.clone(),
         AppType::OpenClaw => settings.current_provider_openclaw.clone(),
         AppType::Pi => None,
+        AppType::Agy => settings.current_provider_agy.clone(),
     }
 }
 
@@ -1156,6 +1170,7 @@ pub fn set_current_provider(app_type: &AppType, id: Option<&str>) -> Result<(), 
         AppType::Hermes => settings.current_provider_hermes = id.map(|value| value.to_string()),
         AppType::OpenClaw => settings.current_provider_openclaw = id.map(|value| value.to_string()),
         AppType::Pi => {}
+        AppType::Agy => settings.current_provider_agy = id.map(|value| value.to_string()),
     }
 
     update_settings(settings)
