@@ -171,6 +171,7 @@ cc-switch --app gemini prompts list     # Gemini のプロンプトを一覧表�
 cc-switch --app hermes provider list    # Hermes のプロバイダーを管理
 cc-switch --app openclaw provider list  # OpenClaw のプロバイダーを管理
 cc-switch --app pi provider list        # Pi のプロバイダーを管理
+cc-switch --app agy provider list       # Antigravity CLI のプロバイダーを管理
 
 # 対応アプリ：`claude`（デフォルト）、`codex`、`gemini`、`opencode`、`hermes`、`openclaw`、`pi`
 ```

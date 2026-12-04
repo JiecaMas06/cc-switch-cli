@@ -29,6 +29,7 @@ pub(super) fn populate_form_from_provider(
         AppType::Hermes => populate_hermes_form(form, provider),
         AppType::OpenClaw => populate_openclaw_form(form, provider),
         AppType::Pi => populate_openclaw_form(form, provider),
+        AppType::Agy => populate_agy_form(form, provider),
     }
     if matches!(app_type, AppType::Codex) && provider.is_codex_official() {
         form.codex_oauth_account_id = provider
@@ -342,6 +343,27 @@ fn populate_gemini_form(form: &mut ProviderAddFormState, provider: &Provider) {
     } else {
         form.gemini_auth_type = super::GeminiAuthType::OAuth;
     }
+}
+
+fn populate_agy_form(form: &mut ProviderAddFormState, provider: &Provider) {
+    let env = provider.settings_config.get("env");
+    let text = |key: &str| {
+        env.and_then(|env| env.get(key))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+    };
+    match text("GEMINI_API_KEY") {
+        Some(key) if provider.category.as_deref() != Some("official") => {
+            form.gemini_auth_type = super::GeminiAuthType::ApiKey;
+            form.gemini_api_key.set(key);
+        }
+        _ => form.gemini_auth_type = super::GeminiAuthType::OAuth,
+    }
+    form.gemini_base_url
+        .set(text("GOOGLE_GEMINI_BASE_URL").unwrap_or(""));
+    form.gemini_model
+        .set(&crate::live::project::agy::row_models(&provider.settings_config).join(", "));
 }
 
 fn populate_opencode_form(form: &mut ProviderAddFormState, provider: &Provider) {

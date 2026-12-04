@@ -973,6 +973,7 @@ mod tests {
                 hermes: false,
                 openclaw: false,
                 pi: false,
+                agy: false,
             },
         };
 
@@ -1168,6 +1169,7 @@ mod tests {
             hermes: false,
             openclaw: true,
             pi: false,
+            agy: false,
         })
         .expect("save visible apps");
         let mut app = App::new(Some(AppType::Claude));
@@ -1194,6 +1196,7 @@ mod tests {
             hermes: false,
             openclaw: true,
             pi: false,
+            agy: false,
         })
         .expect("save visible apps");
         let mut app = App::new(Some(AppType::Claude));
@@ -1228,6 +1231,7 @@ mod tests {
             hermes: false,
             openclaw: true,
             pi: false,
+            agy: false,
         })
         .expect("save visible apps");
         let mut app = App::new(Some(AppType::Gemini));
@@ -1270,6 +1274,7 @@ mod tests {
             hermes: false,
             openclaw: true,
             pi: false,
+            agy: false,
         })
         .expect("save visible apps");
 
@@ -1294,6 +1299,7 @@ mod tests {
             hermes: false,
             openclaw: false,
             pi: false,
+            agy: false,
         })
         .expect("save visible apps");
 
@@ -1322,6 +1328,7 @@ mod tests {
             hermes: false,
             openclaw: true,
             pi: false,
+            agy: false,
         })
         .expect("save visible apps");
 
@@ -1346,6 +1353,7 @@ mod tests {
             hermes: false,
             openclaw: false,
             pi: false,
+            agy: false,
         })
         .expect("save visible apps");
 
@@ -2190,6 +2198,62 @@ mod tests {
             Some(MODEL_FETCH_FILTER_MAX_MATCHES)
         );
         assert!(filter.incomplete);
+    }
+
+    #[test]
+    fn agy_model_fetch_pick_appends_to_model_list() {
+        let pick = |app: &mut App, models: &[&str], selected_idx: usize| {
+            app.overlay = Overlay::ModelFetchPicker {
+                request_id: 1,
+                field: ProviderAddField::GeminiModel,
+                claude_idx: None,
+                input: TextInput::new(""),
+                query: String::new(),
+                fetching: false,
+                models: models.iter().map(|m| m.to_string()).collect(),
+                filtered_indices: None,
+                filter_incomplete: false,
+                error: None,
+                selected_idx,
+                selection_active: true,
+            };
+            app.on_key(key(KeyCode::Enter), &data());
+        };
+        let model_value = |app: &App| match app.form {
+            Some(FormState::ProviderAdd(ref form)) => form.gemini_model.value.clone(),
+            _ => panic!("provider form should stay open"),
+        };
+
+        let mut app = open_provider_fields_form(AppType::Agy);
+        pick(&mut app, &["m1", "m2"], 0);
+        assert_eq!(model_value(&app), "m1");
+        pick(&mut app, &["m1", "m2"], 1);
+        assert_eq!(model_value(&app), "m1, m2");
+        pick(&mut app, &["m1", "m2"], 0);
+        assert_eq!(model_value(&app), "m1, m2");
+
+        // A typed custom entry may itself list several models.
+        app.overlay = Overlay::ModelFetchPicker {
+            request_id: 2,
+            field: ProviderAddField::GeminiModel,
+            claude_idx: None,
+            input: TextInput::new(" m2 , m3,,"),
+            query: String::new(),
+            fetching: false,
+            models: vec!["m1".to_string()],
+            filtered_indices: None,
+            filter_incomplete: false,
+            error: None,
+            selected_idx: 0,
+            selection_active: false,
+        };
+        app.on_key(key(KeyCode::Enter), &data());
+        assert_eq!(model_value(&app), "m1, m2, m3");
+
+        // Gemini keeps a single model: a pick replaces it.
+        let mut app = open_provider_fields_form(AppType::Gemini);
+        pick(&mut app, &["m1", "m2"], 1);
+        assert_eq!(model_value(&app), "m2");
     }
 
     #[test]
@@ -11269,6 +11333,7 @@ mod tests {
             hermes: false,
             openclaw: false,
             pi: false,
+            agy: false,
         })
         .expect("save visible apps");
         crate::settings::set_visible_apps_mode(crate::settings::VisibleAppsMode::Manual)
@@ -11320,6 +11385,7 @@ mod tests {
             hermes: false,
             openclaw: false,
             pi: false,
+            agy: false,
         })
         .expect("save visible apps");
 
@@ -11358,6 +11424,7 @@ mod tests {
             hermes: false,
             openclaw: false,
             pi: false,
+            agy: false,
         };
         settings.visible_apps_settings.mode = crate::settings::VisibleAppsMode::Auto;
         settings.visible_apps_settings.auto_prompt_decided = true;
@@ -11397,6 +11464,7 @@ mod tests {
             hermes: false,
             openclaw: false,
             pi: false,
+            agy: false,
         };
         settings.visible_apps_settings.mode = crate::settings::VisibleAppsMode::Auto;
         settings.visible_apps_settings.auto_prompt_decided = true;
@@ -11435,6 +11503,7 @@ mod tests {
             hermes: false,
             openclaw: false,
             pi: false,
+            agy: false,
         };
         let mut settings = crate::settings::get_settings();
         settings.visible_apps = initial.clone();

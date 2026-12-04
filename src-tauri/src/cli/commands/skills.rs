@@ -498,6 +498,12 @@ fn skill_apps_from_targets(targets: &[AppType]) -> SkillApps {
 }
 
 fn ensure_supported_skills_app(app: &AppType, action: &str) -> Result<(), AppError> {
+    if matches!(app, AppType::Agy) {
+        return Err(AppError::InvalidInput(format!(
+            "Skills {action} does not support agy. Supported apps: {}",
+            supported_app_target_labels()
+        )));
+    }
     if matches!(app, AppType::OpenClaw) {
         return Err(AppError::InvalidInput(format!(
             "Skills {action} does not support openclaw yet. Supported apps: {}",

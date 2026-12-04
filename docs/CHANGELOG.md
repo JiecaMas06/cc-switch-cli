@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Antigravity**: Manage Antigravity CLI (`agy`) providers on Linux with `--app agy` (alias `antigravity`). As in upstream CC Switch, a switch writes only the Enterprise Gateway keys (`gateway`, `models`, `caCertPath`) of `~/.gemini/config/config.json` (owner-only) through the recoverable live-write engine and keeps plugins, sidecars and user settings; a Google-login card removes the gateway. Provider rows use upstream's shape, so Antigravity rows synced from CC Switch desktop work directly. Startup imports an enabled live gateway (or a Google-login card) only when Antigravity is installed. `env tools` detects `agy` on `PATH` without running it, and `env check --app agy` reports the gateway and warns when `/etc/antigravity/admin_settings.json` overrides the user config. MCP, skills, prompts and proxy routing remain unmanaged for Antigravity.
+
 ### Fixed
 
 - **Database / Compatibility**: Support upstream database schemas 27 through 30 for local startup and WebDAV/S3 restore, including snapshots from CC Switch desktop v4.0.34 through v4.0.46, fixing `Remote database schema is too new (30); this app supports up to 27`. Schema 28 adds CodeBuddy MCP/Skills enablement flags, schema 29 adds ZCode flags, and schema 30 rebuilds `proxy_config` so Antigravity can have its own row. Preserve these upstream columns and the Antigravity proxy row through migrations, CLI edits and sync round-trips. Addresses [#576](https://github.com/SaladDay/cc-switch-cli/issues/576).

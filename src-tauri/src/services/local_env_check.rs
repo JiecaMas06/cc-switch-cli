@@ -29,10 +29,11 @@ pub enum LocalTool {
     Hermes,
     OpenClaw,
     Pi,
+    Agy,
 }
 
 impl LocalTool {
-    pub const ALL: [LocalTool; 7] = [
+    pub const ALL: [LocalTool; 8] = [
         LocalTool::Claude,
         LocalTool::Codex,
         LocalTool::Gemini,
@@ -40,6 +41,7 @@ impl LocalTool {
         LocalTool::Hermes,
         LocalTool::OpenClaw,
         LocalTool::Pi,
+        LocalTool::Agy,
     ];
 
     pub fn all() -> &'static [LocalTool] {
@@ -55,6 +57,7 @@ impl LocalTool {
             LocalTool::Hermes => "Hermes",
             LocalTool::OpenClaw => "OpenClaw",
             LocalTool::Pi => "Pi",
+            LocalTool::Agy => "Antigravity",
         }
     }
 
@@ -67,6 +70,7 @@ impl LocalTool {
             LocalTool::Hermes => "hermes",
             LocalTool::OpenClaw => "openclaw",
             LocalTool::Pi => "pi",
+            LocalTool::Agy => "agy",
         }
     }
 
@@ -79,6 +83,8 @@ impl LocalTool {
             LocalTool::Hermes => &["--version", "version"],
             LocalTool::OpenClaw => &["--version", "version"],
             LocalTool::Pi => &["--version"],
+            // Never execute `agy`: its subscription forbids other agents launching it.
+            LocalTool::Agy => &[],
         }
     }
 
@@ -106,6 +112,7 @@ impl LocalTool {
             AppType::Hermes => LocalTool::Hermes,
             AppType::OpenClaw => LocalTool::OpenClaw,
             AppType::Pi => LocalTool::Pi,
+            AppType::Agy => LocalTool::Agy,
         }
     }
 }
@@ -246,6 +253,18 @@ async fn check_tool(
             });
         }
     };
+
+    if tool.version_args().is_empty() {
+        // Presence only: the binary is located on PATH but deliberately not run.
+        let _ = executable;
+        return Some(ToolCheckResult {
+            tool,
+            display_name: tool.display_name(),
+            status: ToolCheckStatus::VersionUnavailable {
+                reason: "not launched by CC Switch".to_string(),
+            },
+        });
+    }
 
     let status = check_tool_version_at_path(
         &executable,
@@ -859,8 +878,20 @@ mod tests {
 
         assert_eq!(
             display_names,
-            vec!["Claude", "Codex", "Gemini", "OpenCode", "Hermes", "OpenClaw", "Pi"]
+            vec![
+                "Claude",
+                "Codex",
+                "Gemini",
+                "OpenCode",
+                "Hermes",
+                "OpenClaw",
+                "Pi",
+                "Antigravity"
+            ]
         );
+        assert_eq!(LocalTool::Agy.binary_name(), "agy");
+        // agy is located on PATH only; CC Switch must never execute it.
+        assert!(LocalTool::Agy.version_args().is_empty());
         assert_eq!(LocalTool::Hermes.binary_name(), "hermes");
         assert_eq!(LocalTool::OpenClaw.binary_name(), "openclaw");
         assert_eq!(LocalTool::Pi.binary_name(), "pi");

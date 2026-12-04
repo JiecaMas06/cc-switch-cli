@@ -628,8 +628,18 @@ enum PiSkillDeployment {
 }
 
 impl SkillService {
+    /// Antigravity skills are not managed by the CLI: reject requests instead of no-op success.
+    fn ensure_skills_managed(app: &AppType) -> Result<(), AppError> {
+        if matches!(app, AppType::Agy) {
+            return Err(AppError::InvalidInput(
+                "Antigravity does not support skills management".to_string(),
+            ));
+        }
+        Ok(())
+    }
+
     fn app_supports_skills(app: &AppType) -> bool {
-        !matches!(app, AppType::OpenClaw)
+        !matches!(app, AppType::OpenClaw | AppType::Agy)
     }
 
     pub fn supported_skill_apps() -> impl Iterator<Item = AppType> {
@@ -645,7 +655,8 @@ impl SkillService {
     }
 
     fn skill_source_apps() -> impl Iterator<Item = AppType> {
-        AppType::all()
+        // Antigravity skills are not managed; never scan its directory.
+        AppType::all().filter(|app| !matches!(app, AppType::Agy))
     }
 
     pub fn new() -> Result<Self, AppError> {
@@ -724,6 +735,12 @@ impl SkillService {
             AppType::Hermes => crate::hermes_config::get_hermes_dir().join("skills"),
             AppType::OpenClaw => crate::openclaw_config::get_openclaw_dir().join("skills"),
             AppType::Pi => crate::pi_config::get_pi_agent_dir()?.join("skills"),
+            // Antigravity skills are not managed: never resolve (and so never touch) its directory.
+            AppType::Agy => {
+                return Err(AppError::InvalidInput(
+                    "Antigravity does not support skills management".to_string(),
+                ))
+            }
         })
     }
 
@@ -1646,6 +1663,9 @@ impl SkillService {
     }
 
     pub fn sync_all_enabled(app: Option<&AppType>) -> Result<(), AppError> {
+        if let Some(app) = app {
+            Self::ensure_skills_managed(app)?;
+        }
         let mut index = Self::load_index()?;
         let _ = Self::migrate_ssot_if_pending(&mut index)?;
         let _state_guard = skill_state_read_guard();
@@ -3025,6 +3045,7 @@ impl SkillService {
     }
 
     pub fn toggle_app(directory_or_id: &str, app: &AppType, enabled: bool) -> Result<(), AppError> {
+        Self::ensure_skills_managed(app)?;
         let _state_guard = skill_state_write_guard();
         let mut index = Self::load_index_unlocked()?;
         let Some(dir) = Self::resolve_directory_from_input(&index, directory_or_id) else {
@@ -3138,6 +3159,7 @@ impl SkillService {
     }
 
     pub async fn install(&self, spec: &str, app: &AppType) -> Result<InstalledSkill, AppError> {
+        Self::ensure_skills_managed(app)?;
         let spec = spec.trim();
         if spec.is_empty() {
             return Err(AppError::InvalidInput("Skill 不能为空".to_string()));

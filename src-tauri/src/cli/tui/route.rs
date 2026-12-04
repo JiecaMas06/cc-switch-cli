@@ -95,6 +95,16 @@ impl NavItem {
         NavItem::Exit,
     ];
 
+    /// Antigravity: providers only (MCP, skills, prompts and snippets are not managed).
+    pub const AGY_ALL: [NavItem; 6] = [
+        NavItem::Main,
+        NavItem::Providers,
+        NavItem::Sessions,
+        NavItem::Usage,
+        NavItem::Settings,
+        NavItem::Exit,
+    ];
+
     pub const PI_ALL: [NavItem; 10] = [
         NavItem::Main,
         NavItem::Providers,
@@ -113,6 +123,7 @@ impl NavItem {
             AppType::OpenClaw => &Self::OPENCLAW_ALL,
             AppType::Hermes => &Self::HERMES_ALL,
             AppType::Pi => &Self::PI_ALL,
+            AppType::Agy => &Self::AGY_ALL,
             _ => &Self::ALL,
         }
     }
@@ -143,6 +154,7 @@ impl NavItem {
 #[cfg(test)]
 mod tests {
     use super::{NavItem, Route};
+    use crate::app_config::AppType;
 
     #[test]
     fn skills_appears_before_prompts_in_nav() {
@@ -208,10 +220,25 @@ mod tests {
             NavItem::OPENCLAW_ALL.as_slice(),
             NavItem::HERMES_ALL.as_slice(),
             NavItem::PI_ALL.as_slice(),
+            NavItem::AGY_ALL.as_slice(),
         ] {
             assert!(nav_items
                 .iter()
                 .all(|item| item.to_route() != Some(Route::Pricing)));
+        }
+    }
+
+    #[test]
+    fn agy_nav_hides_unmanaged_pages() {
+        let items = NavItem::all_for_app(&AppType::Agy);
+        assert!(items.iter().any(|item| matches!(item, NavItem::Providers)));
+        for hidden in [
+            NavItem::Mcp,
+            NavItem::Skills,
+            NavItem::Prompts,
+            NavItem::Config,
+        ] {
+            assert!(!items.contains(&hidden), "{hidden:?}");
         }
     }
 

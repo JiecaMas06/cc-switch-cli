@@ -425,6 +425,20 @@ impl ProviderService {
                     })
                     .map(|s| s.to_string())
             }
+            AppType::Agy => provider
+                .settings_config
+                .pointer("/env/GEMINI_API_KEY")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|key| !key.is_empty())
+                .map(str::to_string)
+                .ok_or_else(|| {
+                    AppError::localized(
+                        "agy.missing_api_key",
+                        "缺少 GEMINI_API_KEY",
+                        "Missing GEMINI_API_KEY",
+                    )
+                }),
             AppType::Gemini => {
                 use crate::gemini_config::json_to_env;
 
@@ -531,6 +545,14 @@ impl ProviderService {
                     )
                 })
             }
+            AppType::Agy => Ok(crate::live::project::agy::gateway_url(
+                provider
+                    .settings_config
+                    .pointer("/env/GOOGLE_GEMINI_BASE_URL")
+                    .and_then(Value::as_str)
+                    .filter(|url| !url.trim().is_empty())
+                    .unwrap_or(crate::live::project::agy::GOOGLE_GEMINI_API_URL),
+            )),
             AppType::Gemini => {
                 use crate::gemini_config::json_to_env;
 

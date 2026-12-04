@@ -86,6 +86,7 @@ impl PromptService {
         id: &str,
         prompt: Prompt,
     ) -> Result<(), AppError> {
+        ensure_prompts_managed(&app)?;
         if matches!(app, AppType::Pi) {
             return upsert_pi_prompt(state, id, prompt);
         }
@@ -103,6 +104,7 @@ impl PromptService {
     }
 
     pub fn delete_prompt(state: &AppState, app: AppType, id: &str) -> Result<(), AppError> {
+        ensure_prompts_managed(&app)?;
         if matches!(app, AppType::Pi) {
             return delete_pi_prompt(state, id);
         }
@@ -124,6 +126,7 @@ impl PromptService {
         id: &str,
         name: &str,
     ) -> Result<(), AppError> {
+        ensure_prompts_managed(&app)?;
         let prompts = Self::get_prompts(state, app.clone())?;
         let Some(existing) = prompts.get(id) else {
             return Err(AppError::InvalidInput(format!("提示词 {id} 不存在")));
@@ -140,6 +143,7 @@ impl PromptService {
         name: &str,
         description: Option<String>,
     ) -> Result<Prompt, AppError> {
+        ensure_prompts_managed(&app)?;
         Self::update_prompt(state, app, old_id, new_id, name, description, None)
     }
 
@@ -152,6 +156,7 @@ impl PromptService {
         description: Option<String>,
         content: Option<String>,
     ) -> Result<Prompt, AppError> {
+        ensure_prompts_managed(&app)?;
         let new_id = new_id.trim();
         Self::validate_prompt_id(new_id)?;
 
@@ -211,6 +216,7 @@ impl PromptService {
         name: &str,
         content: &str,
     ) -> Result<Prompt, AppError> {
+        ensure_prompts_managed(&app)?;
         Self::create_prompt_with_id(state, app, None, name, None, content)
     }
 
@@ -222,6 +228,7 @@ impl PromptService {
         description: Option<&str>,
         content: &str,
     ) -> Result<Prompt, AppError> {
+        ensure_prompts_managed(&app)?;
         let trimmed_name = name.trim();
         if trimmed_name.is_empty() {
             return Err(AppError::InvalidInput("提示词名称不能为空".to_string()));
@@ -258,6 +265,7 @@ impl PromptService {
     }
 
     pub fn enable_prompt(state: &AppState, app: AppType, id: &str) -> Result<(), AppError> {
+        ensure_prompts_managed(&app)?;
         if matches!(app, AppType::Pi) {
             return enable_pi_prompt(state, id);
         }
@@ -325,6 +333,7 @@ impl PromptService {
     }
 
     pub fn disable_prompt(state: &AppState, app: AppType, id: &str) -> Result<(), AppError> {
+        ensure_prompts_managed(&app)?;
         if matches!(app, AppType::Pi) {
             let mut prompt = get_pi_prompts(state)?
                 .get(id)
@@ -359,6 +368,7 @@ impl PromptService {
     }
 
     pub fn import_from_file(state: &AppState, app: AppType) -> Result<String, AppError> {
+        ensure_prompts_managed(&app)?;
         let content = if matches!(app, AppType::Pi) {
             PiAgentsFileGuard::acquire()?
                 .read()?
@@ -408,7 +418,8 @@ impl PromptService {
         let mut active_prompts = Vec::new();
 
         for app in AppType::all() {
-            if matches!(app, AppType::Pi) {
+            // Pi owns its prompts natively; Antigravity prompts are not managed by the CLI.
+            if matches!(app, AppType::Pi | AppType::Agy) {
                 continue;
             }
             let prompts = state.db.get_prompts(app.as_str())?;
@@ -632,6 +643,16 @@ fn select_active_prompt(prompts: &IndexMap<String, Prompt>) -> Option<Prompt> {
         .cloned()
 }
 
+/// Antigravity prompts belong to the desktop app; the CLI keeps synced rows untouched.
+fn ensure_prompts_managed(app: &AppType) -> Result<(), AppError> {
+    if matches!(app, AppType::Agy) {
+        return Err(AppError::InvalidInput(
+            "Antigravity does not support prompt management".to_string(),
+        ));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -703,6 +724,32 @@ mod tests {
             db,
             config: RwLock::new(config),
         }
+    }
+
+    #[test]
+    #[serial]
+    fn sync_never_writes_synced_agy_prompt_to_live() {
+        let home = TempHome::new();
+        let agents = home.dir.path().join(".gemini/config/AGENTS.md");
+        std::fs::create_dir_all(agents.parent().unwrap()).unwrap();
+        std::fs::write(&agents, "user owned\n").unwrap();
+
+        let state = state_with_config(MultiAppConfig::default());
+        state
+            .db
+            .save_prompt("agy", &prompt("synced", "from desktop", true))
+            .unwrap();
+
+        PromptService::sync_all_active_to_live_best_effort(&state).unwrap();
+        assert_eq!(std::fs::read_to_string(&agents).unwrap(), "user owned\n");
+        assert!(state.db.get_prompts("agy").unwrap().contains_key("synced"));
+        assert!(prompt_file_path(&AppType::Agy).is_err());
+
+        assert!(PromptService::disable_prompt(&state, AppType::Agy, "synced").is_err());
+        assert!(PromptService::delete_prompt(&state, AppType::Agy, "synced").is_err());
+        let rows = state.db.get_prompts("agy").unwrap();
+        assert!(rows["synced"].enabled, "synced row must stay untouched");
+        assert_eq!(rows["synced"].content, "from desktop");
     }
 
     fn prompt(id: &str, content: &str, enabled: bool) -> Prompt {

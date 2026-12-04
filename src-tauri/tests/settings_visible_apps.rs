@@ -17,6 +17,7 @@ mod app_config {
         OpenClaw,
         Hermes,
         Pi,
+        Agy,
     }
 
     impl AppType {
@@ -29,6 +30,7 @@ mod app_config {
                 AppType::OpenClaw => "openclaw",
                 AppType::Hermes => "hermes",
                 AppType::Pi => "pi",
+                AppType::Agy => "agy",
             }
         }
     }
@@ -415,6 +417,7 @@ fn set_visible_apps_persists_visible_apps_as_camel_case_json() {
         openclaw: true,
         pi: false,
         hermes: true,
+        agy: false,
     })
     .expect("persist visible apps");
 
@@ -433,6 +436,7 @@ fn set_visible_apps_persists_visible_apps_as_camel_case_json() {
             "openclaw": true,
             "hermes": true,
             "pi": false,
+            "agy": false,
         })
     );
 }
@@ -468,6 +472,7 @@ fn load_reads_valid_non_default_visible_apps_from_settings_json() {
             openclaw: false,
             pi: true,
             hermes: true,
+            agy: false,
         }
     );
     assert_eq!(
@@ -507,6 +512,7 @@ fn load_partial_visible_apps_object_uses_defaults_for_missing_keys() {
             openclaw: true,
             pi: true,
             hermes: true,
+            agy: false,
         }
     );
 }
@@ -583,6 +589,7 @@ fn set_visible_apps_rejects_zero_selection() {
         openclaw: false,
         pi: false,
         hermes: false,
+        agy: false,
     })
     .expect_err("zero visible apps should be rejected");
 
@@ -605,6 +612,7 @@ fn update_settings_rejects_all_false_visible_apps() {
             opencode: false,
             openclaw: false,
             pi: false,
+            agy: false,
             hermes: false,
         },
         ..Default::default()
@@ -702,6 +710,7 @@ fn next_visible_app_wraps_and_skips_hidden_entries() {
         opencode: true,
         openclaw: true,
         pi: false,
+        agy: false,
         hermes: true,
     };
 

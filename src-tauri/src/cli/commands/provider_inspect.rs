@@ -1069,6 +1069,27 @@ fn model_fetch_target(
                 strategy,
             })
         }
+        AppType::Agy => {
+            let auth_value = provider.configured_api_key(app_type).ok_or_else(|| {
+                AppError::Message(format!("Missing API key for provider '{}'", provider.id))
+            })?;
+            let strategy =
+                if crate::live::project::agy::row_wire_protocol(&provider.settings_config)
+                    == crate::live::project::agy::WIRE_OPENAI
+                {
+                    ProviderModelFetchStrategy::Bearer
+                } else {
+                    ProviderModelFetchStrategy::GoogleApiKey
+                };
+            Ok(ModelFetchTarget {
+                base_url,
+                is_full_url,
+                auth_value: Some(auth_value),
+                custom_user_agent,
+                request_headers: None,
+                strategy,
+            })
+        }
         AppType::OpenCode => Ok(ModelFetchTarget {
             base_url,
             is_full_url,
@@ -1211,7 +1232,7 @@ fn one_off_model_fetch_target(
 fn default_one_off_model_fetch_strategy(app_type: &AppType) -> ProviderModelFetchStrategy {
     match app_type {
         AppType::Claude => ProviderModelFetchStrategy::Anthropic,
-        AppType::Gemini => ProviderModelFetchStrategy::GoogleApiKey,
+        AppType::Gemini | AppType::Agy => ProviderModelFetchStrategy::GoogleApiKey,
         AppType::Codex | AppType::OpenCode | AppType::Hermes | AppType::OpenClaw | AppType::Pi => {
             ProviderModelFetchStrategy::Bearer
         }
