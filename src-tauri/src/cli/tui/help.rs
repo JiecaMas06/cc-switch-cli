@@ -871,6 +871,13 @@ fn provider_field_help(app_type: AppType, field: ProviderAddField) -> HelpConten
                 "Selects whether Gemini uses OAuth or API key auth. Related fields change with the selected auth mode.",
             ),
         ),
+        ProviderAddField::GeminiModel if matches!(app_type, AppType::Agy) => HelpContent::new(
+            texts::model_label(),
+            help_lines(
+                "网关提供给 Antigravity 的模型列表，多个模型用英文逗号分隔；原默认模型仍在列表中时保留，否则第一个作为默认模型。按 f 拉取模型列表，选中的模型会追加到列表末尾（已存在则跳过）。",
+                "Models the gateway offers to Antigravity, separated by commas; the current default is kept while it stays listed, otherwise the first one becomes the default. Press f to fetch models: the picked model is appended to the list (skipped if already present).",
+            ),
+        ),
         ProviderAddField::GeminiModel
         | ProviderAddField::OpenCodeModelId
         | ProviderAddField::OpenCodeModelName => HelpContent::new(

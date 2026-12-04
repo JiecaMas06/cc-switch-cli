@@ -1225,6 +1225,18 @@ impl App {
                         }
                     } else if field == ProviderAddField::CodexLocalRouting {
                         provider.upsert_codex_model_catalog_model(&selected_model);
+                    } else if field == ProviderAddField::GeminiModel
+                        && provider.app_type == AppType::Agy
+                    {
+                        // Antigravity offers a comma-separated model list: append, don't replace.
+                        let mut models =
+                            crate::agy_config::split_model_list(&provider.gemini_model.value);
+                        for model in crate::agy_config::split_model_list(&selected_model) {
+                            if !models.contains(&model) {
+                                models.push(model);
+                            }
+                        }
+                        provider.gemini_model.set(models.join(", "));
                     } else if let Some(input_field) = provider.input_mut(field) {
                         input_field.set(selected_model);
                     }

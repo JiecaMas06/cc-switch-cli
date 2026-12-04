@@ -2201,6 +2201,62 @@ mod tests {
     }
 
     #[test]
+    fn agy_model_fetch_pick_appends_to_model_list() {
+        let pick = |app: &mut App, models: &[&str], selected_idx: usize| {
+            app.overlay = Overlay::ModelFetchPicker {
+                request_id: 1,
+                field: ProviderAddField::GeminiModel,
+                claude_idx: None,
+                input: TextInput::new(""),
+                query: String::new(),
+                fetching: false,
+                models: models.iter().map(|m| m.to_string()).collect(),
+                filtered_indices: None,
+                filter_incomplete: false,
+                error: None,
+                selected_idx,
+                selection_active: true,
+            };
+            app.on_key(key(KeyCode::Enter), &data());
+        };
+        let model_value = |app: &App| match app.form {
+            Some(FormState::ProviderAdd(ref form)) => form.gemini_model.value.clone(),
+            _ => panic!("provider form should stay open"),
+        };
+
+        let mut app = open_provider_fields_form(AppType::Agy);
+        pick(&mut app, &["m1", "m2"], 0);
+        assert_eq!(model_value(&app), "m1");
+        pick(&mut app, &["m1", "m2"], 1);
+        assert_eq!(model_value(&app), "m1, m2");
+        pick(&mut app, &["m1", "m2"], 0);
+        assert_eq!(model_value(&app), "m1, m2");
+
+        // A typed custom entry may itself list several models.
+        app.overlay = Overlay::ModelFetchPicker {
+            request_id: 2,
+            field: ProviderAddField::GeminiModel,
+            claude_idx: None,
+            input: TextInput::new(" m2 , m3,,"),
+            query: String::new(),
+            fetching: false,
+            models: vec!["m1".to_string()],
+            filtered_indices: None,
+            filter_incomplete: false,
+            error: None,
+            selected_idx: 0,
+            selection_active: false,
+        };
+        app.on_key(key(KeyCode::Enter), &data());
+        assert_eq!(model_value(&app), "m1, m2, m3");
+
+        // Gemini keeps a single model: a pick replaces it.
+        let mut app = open_provider_fields_form(AppType::Gemini);
+        pick(&mut app, &["m1", "m2"], 1);
+        assert_eq!(model_value(&app), "m2");
+    }
+
+    #[test]
     fn model_fetch_navigation_does_not_copy_a_huge_model_into_the_query() {
         let mut app = App::new(Some(AppType::Claude));
         app.overlay = Overlay::ModelFetchPicker {
